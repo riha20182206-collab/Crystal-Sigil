@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>크리스탈 글래스 사주 부적 생성기</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@100;400;900&display=swap');
+        
+        body {
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Noto Sans KR', sans-serif;
+            background: #eef2f6;
+            color: #1e293b;
+            overflow: hidden; /* Prevent body scroll if possible */
+        }
+
+        /* Responsive Background Glows */
+        .bg-glow {
+            position: fixed;
+            width: 80vmax;
+            height: 80vmax;
+            border-radius: 50%;
+            filter: blur(80px);
+            z-index: -1;
+            opacity: 0.5;
+            animation: float 20s infinite alternate ease-in-out;
+        }
+
+        @keyframes float {
+            0% { transform: translate(-20%, -20%) scale(1); }
+            100% { transform: translate(20%, 20%) scale(1.1); }
+        }
+
+        /* Responsive Glass Container with internal scroll for small screens */
+        .glass-container {
+            background: rgba(255, 255, 255, 0.12);
+            backdrop-filter: blur(30px) saturate(180%);
+            -webkit-backdrop-filter: blur(30px) saturate(180%);
+            border: 1px solid rgba(255, 255, 255, 0.4);
+            border-radius: 3rem;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.05);
+            width: 92%;
+            max-width: 480px;
+            max-height: 90vh; /* Prevents vertical cutoff */
+            padding: 2rem;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto; /* Internal scroll if content is too long */
+            scrollbar-width: none; /* Firefox */
+        }
+        
+        .glass-container::-webkit-scrollbar {
+            display: none; /* Chrome/Safari */
+        }
+
+        /* Canvas Responsiveness */
+        .canvas-wrapper {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 3 / 4;
+            margin: 1.5rem 0;
+        }
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100% !important;
+            height: 100% !important;
+            border-radius: 2rem;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: inset 0 0 20px rgba(255, 255, 255, 0.1);
+        }
+
+        .input-glass {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            backdrop-filter: blur(10px);
+            transition: all 0.3s ease;
+        }
+
+        .input-glass:focus {
+            background: rgba(255, 255, 255, 0.2);
+            border-color: rgba(255, 255, 255, 0.6);
+            outline: none;
+        }
+
+        .loading-overlay {
+            display: none;
+            position: absolute;
+            inset: 0;
+            background: rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(15px);
+            z-index: 20;
+            border-radius: 2rem;
+            align-items: center;
+            justify-content: center;
+        }
+    </style>
+</head>
+<body>
+    <div id="glow1" class="bg-glow" style="background: radial-gradient(circle, #c7d2fe 0%, rgba(255,255,255,0) 70%); top: -30%; left: -20%;"></div>
+    <div id="glow2" class="bg-glow" style="background: radial-gradient(circle, #fbcfe8 0%, rgba(255,255,255,0) 70%); bottom: -30%; right: -20%;"></div>
+
+    <div class="glass-container my-4">
+        <header class="text-center mb-6 shrink-0">
+            <h1 class="text-lg font-light text-slate-900 tracking-[0.6em] uppercase italic">Crystal Sigil</h1>
+            <div class="h-[1px] w-8 bg-slate-300 mx-auto mt-2 opacity-40"></div>
+        </header>
+
+        <div class="flex flex-col flex-grow">
+            <!-- Inputs Group -->
+            <div class="space-y-3 shrink-0">
+                <input type="text" id="nameInput" maxlength="6" placeholder="성명" 
+                    class="input-glass w-full px-5 py-3 rounded-2xl text-center text-base font-light tracking-widest placeholder-slate-400">
+                
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="date" id="birthDate" class="input-glass px-3 py-3 rounded-2xl text-center text-[10px] font-medium text-slate-600">
+                    <select id="birthTime" class="input-glass px-3 py-3 rounded-2xl text-center text-[10px] font-medium text-slate-600 appearance-none cursor-pointer">
+                        <option value="0">시간 선택</option>
+                        <option value="1">子 (23-01)</option>
+                        <option value="3">寅 (03-05)</option>
+                        <option value="5">辰 (07-09)</option>
+                        <option value="7">午 (11-13)</option>
+                        <option value="9">申 (15-17)</option>
+                        <option value="11">戌 (19-21)</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Canvas Area -->
+            <div class="canvas-wrapper group">
+                <div id="loading" class="loading-overlay flex-col">
+                    <div class="w-5 h-5 border-[2px] border-slate-300 border-t-slate-900 rounded-full animate-spin mb-3"></div>
+                    <span class="text-[7px] font-black text-slate-800 tracking-[0.3em] uppercase">Manifesting...</span>
+                </div>
+                <canvas id="sealCanvas" width="600" height="800"></canvas>
+            </div>
+
+            <!-- Status & Buttons -->
+            <div class="mt-auto space-y-4 shrink-0">
+                <div id="statusMsg" class="text-center text-[8px] font-medium text-slate-400 tracking-wider h-4">
+                    운명의 빛이 유리에 투영될 준비를 마쳤습니다
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <button id="resetBtn" class="py-3.5 bg-white/10 border border-white/30 rounded-2xl text-[8px] font-bold tracking-[0.2em] uppercase hover:bg-white/20 transition-all">
+                        Reset
+                    </button>
+                    <button id="downloadBtn" class="py-3.5 bg-slate-900 text-white rounded-2xl text-[8px] font-bold tracking-[0.2em] uppercase hover:bg-black transition-all">
+                        Export
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('sealCanvas');
+        const ctx = canvas.getContext('2d');
+        const nameInput = document.getElementById('nameInput');
+        const birthDate = document.getElementById('birthDate');
+        const birthTime = document.getElementById('birthTime');
+        const loading = document.getElementById('loading');
+        const glow1 = document.getElementById('glow1');
+
+        const ELEMENTS = [
+            { id: 'wood', color: "rgba(16, 185, 129, 0.3)", stroke: "#064e3b", glow: "#d1fae5" },
+            { id: 'fire', color: "rgba(248, 113, 113, 0.3)", stroke: "#7f1d1d", glow: "#fee2e2" },
+            { id: 'earth', color: "rgba(251, 191, 36, 0.3)", stroke: "#78350f", glow: "#fef3c7" },
+            { id: 'metal', color: "rgba(148, 163, 184, 0.3)", stroke: "#1e293b", glow: "#f1f5f9" },
+            { id: 'water', color: "rgba(96, 165, 250, 0.3)", stroke: "#1e3a8a", glow: "#dbeafe" }
+        ];
+
+        class SeededRandom {
+            constructor(seed) { this.seed = seed; }
+            next() {
+                this.seed = (this.seed * 16807) % 2147483647;
+                return (this.seed - 1) / 2147483646;
+            }
+            range(min, max) { return min + this.next() * (max - min); }
+        }
+
+        function getFateData(name, date, time) {
+            let hash = 0;
+            for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+            const dateNum = date ? parseInt(date.replace(/-/g, '')) : 0;
+            const timeNum = parseInt(time) || 0;
+            const combinedSeed = Math.abs(hash + dateNum + timeNum);
+            const month = date ? new Date(date).getMonth() + 1 : 1;
+            let idx = 2;
+            if ([3,4,5].includes(month)) idx = 0;
+            else if ([6,7,8].includes(month)) idx = 1;
+            else if ([9,10,11].includes(month)) idx = 3;
+            else if ([12,1,2].includes(month)) idx = 4;
+            return { seed: combinedSeed, element: ELEMENTS[idx] };
+        }
+
+        async function draw() {
+            const name = nameInput.value.trim();
+            const date = birthDate.value;
+            if (!name || !date) return;
+
+            loading.style.display = 'flex';
+            await new Promise(r => setTimeout(r, 600));
+
+            const { seed, element } = getFateData(name, date, birthTime.value);
+            const rng = new SeededRandom(seed);
+            glow1.style.background = `radial-gradient(circle, ${element.glow} 0%, rgba(255,255,255,0) 70%)`;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const cx = canvas.width / 2;
+            const cy = canvas.height / 2;
+
+            // Crystal Layer
+            const grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+            grad.addColorStop(0, "rgba(255, 255, 255, 0.3)");
+            grad.addColorStop(1, "rgba(255, 255, 255, 0.05)");
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Etched Design
+            ctx.strokeStyle = element.color;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(cx-230, cy-330, 460, 660);
+
+            ctx.strokeStyle = element.stroke;
+            ctx.lineWidth = 1.5;
+            ctx.globalAlpha = 0.4;
+            ctx.beginPath();
+            let startY = cy - 160;
+            ctx.moveTo(cx, startY);
+            for(let i=0; i<8; i++) {
+                const endY = startY + 140;
+                ctx.bezierCurveTo(cx + rng.range(-150, 150), startY + 40, cx + rng.range(-150, 150), startY + 100, cx + rng.range(-10, 10), endY);
+                startY = endY;
+            }
+            ctx.stroke();
+
+            // Minimalist Text
+            ctx.globalAlpha = 0.7;
+            ctx.fillStyle = "#1e293b";
+            ctx.textAlign = 'center';
+            ctx.font = "100 24px 'Noto Sans KR'";
+            ctx.fillText(name.split('').join(' '), cx, cy - 250);
+            
+            ctx.font = "bold 8px 'Noto Sans KR'";
+            ctx.globalAlpha = 0.2;
+            ctx.fillText(`ID_${seed} // ${element.id.toUpperCase()}`, cx, cy + 300);
+
+            loading.style.display = 'none';
+        }
+
+        function renderPlaceholder() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(100, 100, 400, 600);
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = "100 16px 'Noto Sans KR'";
+            ctx.textAlign = "center";
+            ctx.fillText("READY TO REFLECT", canvas.width/2, canvas.height/2);
+        }
+
+        [nameInput, birthDate, birthTime].forEach(el => el.addEventListener('change', draw));
+        nameInput.addEventListener('input', () => { if(nameInput.value.length >= 2) draw(); });
+        document.getElementById('resetBtn').addEventListener('click', () => {
+            nameInput.value = ''; birthDate.value = ''; renderPlaceholder();
+        });
+        document.getElementById('downloadBtn').addEventListener('click', () => {
+            const link = document.createElement('a');
+            link.download = `crystal_sigil.png`;
+            link.href = canvas.toDataURL();
+            link.click();
+        });
+
+        renderPlaceholder();
+    </script>
+</body>
+</html>
